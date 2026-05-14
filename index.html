@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Xdinary Heroes Wish List</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body { font-family: -apple-system, sans-serif; background: #f8f9fa; margin: 0; padding: 20px; color: #333; }
+        .header { text-align: center; margin-bottom: 30px; }
+        .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+        @media (max-width: 1024px) { .grid { grid-template-columns: repeat(3, 1fr); } }
+        .card { background: white; border-radius: 12px; overflow: hidden; position: relative; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.1); border: 3px solid transparent; transition: 0.2s; }
+        .card.checked { border-color: #6e44ff; }
+        .card img { width: 100%; aspect-ratio: 2/3; object-fit: cover; display: block; }
+        .card.checked img { opacity: 0.6; }
+        .info { padding: 10px; font-size: 13px; line-height: 1.4; }
+        .check-mark { position: absolute; top: 10px; right: 10px; font-size: 24px; display: none; }
+        .card.checked .check-mark { display: block; }
+        
+        .admin-btn { position: fixed; top: 20px; right: 20px; padding: 10px 15px; background: #6e44ff; color: white; border: none; border-radius: 8px; z-index: 100; font-weight: bold; }
+        .admin-panel { display: none; background: white; padding: 20px; border-radius: 15px; margin: 0 auto 30px; max-width: 500px; box-shadow: 0 4px 15px rgba(0,0,0,0.15); }
+        .admin-panel input, .admin-panel select { width: 100%; padding: 10px; margin: 5px 0; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; }
+        
+        .q-button { position: fixed; bottom: 30px; right: 30px; width: 60px; height: 60px; background: #6e44ff; color: white; border-radius: 50%; font-size: 24px; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 10px rgba(0,0,0,0.3); cursor: pointer; z-index: 100; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>🎸 Xdinary Heroes</h1>
+        <p>Poca wish list</p>
+    </div>
+
+    <button class="admin-btn" onclick="toggleAdmin()">관리자(포카 추가)</button>
+
+    <div id="adminPanel" class="admin-panel">
+        <h3 style="margin-top:0">신규 포카 등록</h3>
+        <label>출시 날짜</label>
+        <input type="date" id="pDate">
+        <select id="pMember">
+            <option value="건일">건일</option><option value="정수">정수</option>
+            <option value="가온">가온</option><option value="오드">오드</option>
+            <option value="준한">준한</option><option value="주연">주연</option>
+            <option value="유닛">유닛</option><option value="단체">단체</option>
+        </select>
+        <input type="text" id="pAlbum" placeholder="앨범명">
+        <input type="text" id="pType" placeholder="종류 (예: 미공포, 앨범포카)">
+        <input type="text" id="pProvider" placeholder="음반사 (예: 애플뮤직)">
+        
+        <label style="display:block; margin-top:10px;">포카 사진 선택:</label>
+        <input type="file" id="pImageFile" accept="image/*">
+        
+        <button id="addBtn" onclick="uploadAndAddPoca()" style="width:100%; background: #00c853; color: white; border: none; padding: 12px; border-radius: 8px; margin-top: 15px; font-weight: bold; cursor: pointer;">
+            포카 등록하기
+        </button>
+    </div>
+
+    <div id="pocaGrid" class="grid"></div>
+
+    <div class="q-button" onclick="alert('필터 기능은 현재 멤버별로 준비 중입니다!')">Q</div>
+
+    <script>
+        // ⚠️ 본인의 정보로 반드시 교체하세요!
+        const SUPABASE_URL = 'https://jeydrrehrevijtqcczgs.supabase.co';
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpleWRycmVocmV2aWp0cWNjemdzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg3NTQ2NDYsImV4cCI6MjA5NDMzMDY0Nn0.5wtgCegn74q_CoxnKjypB6gTnOnSXKUsxDld7et84B8'; 
+        const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        async function loadPocas() {
+            const { data } = await _supabase.from('photocards').select('*').order('release_date', { ascending: true });
+            const grid = document.getElementById('pocaGrid');
+            grid.innerHTML = data.map(p => `
+                <div class="card ${p.is_checked ? 'checked' : ''}" onclick="toggleCheck('${p.id}', ${p.is_checked})">
+                    <img src="${p.image_url}">
+                    <div class="check-mark">✅</div>
+                    <div class="info">
+                        <strong>${p.member_name}</strong><br>
+                        <span style="color:#777">${p.poca_type}</span><br>
+                        <small>${p.album_name}</small>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function toggleCheck(id, status) {
+            await _supabase.from('photocards').update({ is_checked: !status }).eq('id', id);
+            loadPocas();
+        }
+
+        async function uploadAndAddPoca() {
+            const file = document.getElementById('pImageFile').files[0];
+            if (!file) return alert('사진을 선택해주세요!');
+            
+            const btn = document.getElementById('addBtn');
+            btn.innerText = "업로드 중...";
+            btn.disabled = true;
+
+            // 1. Storage에 사진 업로드
+            const fileName = `${Date.now()}_${file.name}`;
+            const { data: uploadData, error: uploadError } = await _supabase.storage
+                .from('pocas')
+                .upload(fileName, file);
+
+            if (uploadError) {
+                alert('사진 업로드 실패!');
+                console.error(uploadError);
+                btn.innerText = "포카 등록하기";
+                btn.disabled = false;
+                return;
+            }
+
+            // 2. 사진 URL 가져오기
+            const { data: urlData } = _supabase.storage.from('pocas').getPublicUrl(fileName);
+            const publicUrl = urlData.publicUrl;
+
+            // 3. DB에 포카 정보 저장
+            const newPoca = {
+                release_date: document.getElementById('pDate').value || new Date().toISOString().split('T')[0],
+                member_name: document.getElementById('pMember').value,
+                album_name: document.getElementById('pAlbum').value,
+                poca_type: document.getElementById('pType').value,
+                provider: document.getElementById('pProvider').value,
+                image_url: publicUrl
+            };
+
+            await _supabase.from('photocards').insert([newPoca]);
+            
+            alert('등록되었습니다!');
+            location.reload(); // 화면 새로고침
+        }
+
+        function toggleAdmin() {
+            const panel = document.getElementById('adminPanel');
+            panel.style.display = panel.style.display === 'block' ? 'none' : 'block';
+        }
+
+        loadPocas();
+    </script>
+</body>
+</html>
